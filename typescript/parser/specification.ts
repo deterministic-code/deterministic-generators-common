@@ -417,6 +417,7 @@ const resolveReferenceTypes = (types: Type[]): Type[] => {
       for (const item of refValues(field.references)) {
         const parent = columnType(item, named, type, field, new Set());
         if (field.isArray || field.isMap) continue;
+        if (field.kind === "type" && field.type !== "" && field.type !== "reference") continue;
         if (field.type === "" || field.type === "reference") {
           const parsed = parseFieldType(parent);
           field.type = parent;

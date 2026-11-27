@@ -823,6 +823,58 @@ describe("specification helpers", () => {
     );
   });
 
+  it("keeps a singular entity type on a foreign-key reference", () => {
+    const field = (
+      name: string,
+      extras: Partial<Type["fields"][number]> = {},
+    ): Type["fields"][number] => ({
+      name,
+      type: extras.type ?? "",
+      kind: extras.kind ?? "primitive",
+      base: extras.base ?? extras.type ?? "",
+      isArray: false,
+      isNullable: extras.isNullable ?? false,
+      ...extras,
+    });
+    const types = expandTypes([
+      shaped("base", [
+        field("id", { type: "integer", base: "integer", isId: true }),
+      ]),
+      shaped("category_base", [
+        field("category_id", {
+          type: "",
+          kind: "primitive",
+          base: "",
+          references: "category_base.id",
+          isNullable: true,
+        }),
+        field("name", { type: "string", base: "string" }),
+      ], { kind: "inherit", inherits: "base" }),
+      shaped(
+        "category",
+        [
+          field("parent", {
+            type: "category",
+            kind: "type",
+            base: "category",
+            references: "category_base.category_id",
+            isNullable: true,
+          }),
+        ],
+        { tags: ["view_type"], kind: "inherit", inherits: "category_base" },
+      ),
+    ]);
+    const category = types.find((type) => type.name === "category");
+    const parent = category?.fields.find((item) => item.name === "parent");
+    assert.equal(parent?.type, "category");
+    assert.equal(parent?.kind, "type");
+    assert.equal(parent?.base, "category");
+    const categoryId = types
+      .find((type) => type.name === "category_base")
+      ?.fields.find((item) => item.name === "category_id");
+    assert.equal(categoryId?.type, "integer");
+  });
+
   it("throws when a reference names a missing type or field", () => {
     const field = (
       name: string,
