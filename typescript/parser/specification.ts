@@ -344,10 +344,32 @@ export const expandTypes = (types: Type[]): Type[] => {
       ...(type.union ?? []).flatMap(composeSource),
     ];
     stack.delete(name);
+    const hostLine = new Set<string>();
+    {
+      let current: Type | undefined = type;
+      const seenHosts = new Set<string>();
+      while (current && !seenHosts.has(current.name)) {
+        seenHosts.add(current.name);
+        hostLine.add(current.name);
+        current = current.inherits ? byName.get(current.inherits) : undefined;
+      }
+    }
+    const impliedRemoves = type.tags.includes("view_type")
+      ? type.fields.flatMap((field) => {
+          if (field.kind !== "type" || field.isArray || field.isMap === true || field.references === undefined)
+            return [];
+          const refs = Array.isArray(field.references) ? field.references : [field.references];
+          if (refs.length !== 1) return [];
+          const split = splitDot(refs[0]!);
+          if (!split || !hostLine.has(split[0])) return [];
+          return [split[1]];
+        })
+      : [];
+    const remove = [...(type.removeFields ?? []), ...impliedRemoves];
     const merged = [
       ...keepFields(
         renameFields(extractFields(inherited, type.extract), type.mapping),
-        type.removeFields,
+        remove.length > 0 ? remove : undefined,
       ),
       ...type.fields.map((f) => ({ ...f, source: name, original: f.name })),
     ];

@@ -841,7 +841,7 @@ describe("specification helpers", () => {
         field("id", { type: "integer", base: "integer", isId: true }),
       ]),
       shaped("category_base", [
-        field("category_id", {
+        field("parent_id", {
           type: "",
           kind: "primitive",
           base: "",
@@ -857,7 +857,7 @@ describe("specification helpers", () => {
             type: "category",
             kind: "type",
             base: "category",
-            references: "category_base.category_id",
+            references: "category_base.parent_id",
             isNullable: true,
           }),
         ],
@@ -869,10 +869,14 @@ describe("specification helpers", () => {
     assert.equal(parent?.type, "category");
     assert.equal(parent?.kind, "type");
     assert.equal(parent?.base, "category");
-    const categoryId = types
+    assert.deepEqual(
+      category?.fields.map((item) => item.name),
+      ["id", "name", "parent"],
+    );
+    const parentId = types
       .find((type) => type.name === "category_base")
-      ?.fields.find((item) => item.name === "category_id");
-    assert.equal(categoryId?.type, "integer");
+      ?.fields.find((item) => item.name === "parent_id");
+    assert.equal(parentId?.type, "integer");
   });
 
   it("throws when a reference names a missing type or field", () => {
