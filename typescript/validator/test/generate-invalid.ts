@@ -947,124 +947,84 @@ function routesLoc(path: string): Mut | null {
   return null;
 }
 
-function servicesLoc(path: string): Mut | null {
-  const svc: Host = {
-    version: "1.0.0",
-    services: [{ name: "PersonService", description: "x" }],
-  };
-  if (path === "#") return { host: SERVICES_MIN, loc: [] };
-  if (path === "#/properties/services") return { host: svc, loc: ["services"] };
-  if (path === "#/properties/includes")
-    return {
-      host: { ...SERVICES_MIN, includes: [{ file: "x.yaml" }] },
-      loc: ["includes"],
-    };
-  if (path.includes("serviceEntry/properties/args") || path.includes("argSpec")) {
-    const host: Host = {
-      version: "1.0.0",
-      services: [
-        {
-          name: "PersonService",
-          description: "x",
-          args: [
-            { kind: "repo", name: "person" },
-            { kind: "service", name: "Audit" },
-            { kind: "config", key: "a.b" },
-            { kind: "undefined" },
-            { kind: "literal", value: 1 },
-          ],
-        },
-      ],
-    };
-    if (path.includes("properties/args") && !path.includes("argSpec"))
-      return { host, loc: ["services", 0, "args"] };
-    const idx = path.includes("oneOf/0")
-      ? 0
-      : path.includes("oneOf/1")
-        ? 1
-        : path.includes("oneOf/2")
-          ? 2
-          : path.includes("oneOf/3")
-            ? 3
-            : 4;
-    if (path.includes("properties/name") || path.includes("properties/key") || path.includes("properties/kind") || path.includes("properties/value")) {
-      const prop = path.includes("name")
-        ? "name"
-        : path.includes("key")
-          ? "key"
-          : path.includes("value")
-            ? "value"
-            : "kind";
-      return { host, loc: ["services", 0, "args", idx, prop] };
-    }
-    return { host, loc: ["services", 0, "args", idx] };
-  }
-  if (path.includes("serviceEntry"))
-    return {
-      host: {
-        version: "1.0.0",
-        services: [{ name: "PersonService", description: "x", module: "./x" }],
+const SVC: Host = {
+  version: "1.0.0",
+  includes: [{ types: "base.yaml" }, { services: "service_base.yaml" }],
+  services: [
+    {
+      contacts: {
+        tags: ["crud_service"],
+        inherits: "party",
+        types: ["contact"],
+        methods: [{ get_by_lastname: { input: "string", output: "contact[]" } }],
       },
-      loc: path.includes("properties/description")
-        ? ["services", 0, "description"]
-        : path.includes("properties/module")
-          ? ["services", 0, "module"]
-          : path.includes("properties/name") || path.includes("serviceName") || path.includes("pattern")
-            ? ["services", 0, "name"]
-            : ["services", 0],
-    };
-  if (path.includes("viewTypeServicesDirectiveInclude")) {
-    const host: Host = {
-      ...SERVICES_MIN,
-      includes: [{ types: { filter: 'tag == "datasource_type"' } }],
-    };
-    if (path.includes("properties/filter"))
-      return { host, loc: ["includes", 0, "types", "filter"] };
-    if (path.includes("types") && !path.endsWith("Include"))
-      return { host, loc: ["includes", 0, "types"] };
-    return { host, loc: ["includes", 0] };
-  }
-  if (path.includes("fileInclude") || path.includes("/idInclude") || path.includes("uuidInclude") || path.includes("userNameInclude") || path.includes("includeEntry")) {
-    if (path.includes("/idInclude"))
-      return {
-        host: { ...SERVICES_MIN, includes: [{ id: "saved" }] },
-        loc: path.includes("properties/id") ? ["includes", 0, "id"] : ["includes", 0],
-      };
-    if (path.includes("uuidInclude"))
-      return {
-        host: { ...SERVICES_MIN, includes: [{ uuid: "abc" }] },
-        loc: path.includes("properties/uuid") ? ["includes", 0, "uuid"] : ["includes", 0],
-      };
-    if (path.includes("userNameInclude"))
-      return {
-        host: { ...SERVICES_MIN, includes: [{ user_id: 1, name: "app" }] },
-        loc: path.includes("properties/name")
-          ? ["includes", 0, "name"]
-          : path.includes("properties/user_id")
-            ? ["includes", 0, "user_id"]
-            : ["includes", 0],
-      };
+    },
+    {
+      health_check: {
+        tags: ["custom_service"],
+        class: "HealthCheckService",
+        module: "./services/custom/health-check-service",
+        description: "Liveness",
+      },
+    },
+  ],
+};
+
+function servicesLoc(path: string): Mut | null {
+  if (path === "#") return { host: SERVICES_MIN, loc: [] };
+  if (path === "#/properties/services") return { host: SVC, loc: ["services"] };
+  if (path === "#/properties/includes")
+    return { host: SVC, loc: ["includes"] };
+  if (path.includes("typesPathInclude"))
     return {
-      host: { ...SERVICES_MIN, includes: [{ file: "x.yaml" }] },
-      loc: path.includes("properties/file") ? ["includes", 0, "file"] : ["includes", 0],
+      host: SVC,
+      loc: path.includes("properties/types")
+        ? ["includes", 0, "types"]
+        : ["includes", 0],
     };
-  }
-  if (path.includes("sideOptions") || path.includes("combineOptions") || path.includes("serviceName")) {
-    const host: Host = {
-      ...SERVICES_MIN,
-      includes: [
-        {
-          file: "x.yaml",
-          combine_options: { source: { remove_services: ["OldService"] } },
-        },
-      ],
+  if (path.includes("servicesPathInclude"))
+    return {
+      host: SVC,
+      loc: path.includes("properties/services")
+        ? ["includes", 1, "services"]
+        : ["includes", 1],
     };
-    if (path.includes("remove_services") || path.includes("serviceName"))
-      return { host, loc: ["includes", 0, "combine_options", "source", "remove_services"] };
-    if (path.includes("combineOptions"))
-      return { host, loc: ["includes", 0, "combine_options"] };
-    return { host, loc: ["includes", 0, "combine_options", "source"] };
+  if (path.includes("includeEntry")) return { host: SVC, loc: ["includes", 0] };
+  if (path.includes("methodDef"))
+    return {
+      host: SVC,
+      loc: path.includes("properties/input")
+        ? ["services", 0, "contacts", "methods", 0, "get_by_lastname", "input"]
+        : path.includes("properties/output")
+          ? ["services", 0, "contacts", "methods", 0, "get_by_lastname", "output"]
+          : ["services", 0, "contacts", "methods", 0, "get_by_lastname"],
+    };
+  if (path.includes("methodEntry") || path.includes("typeExpr"))
+    return {
+      host: SVC,
+      loc: path.includes("typeExpr")
+        ? ["services", 0, "contacts", "methods", 0, "get_by_lastname", "output"]
+        : ["services", 0, "contacts", "methods", 0],
+    };
+  if (path.includes("serviceDef")) {
+    if (path.includes("properties/tags"))
+      return { host: SVC, loc: ["services", 0, "contacts", "tags"] };
+    if (path.includes("properties/inherits"))
+      return { host: SVC, loc: ["services", 0, "contacts", "inherits"] };
+    if (path.includes("properties/types"))
+      return { host: SVC, loc: ["services", 0, "contacts", "types"] };
+    if (path.includes("properties/methods"))
+      return { host: SVC, loc: ["services", 0, "contacts", "methods"] };
+    if (path.includes("properties/class"))
+      return { host: SVC, loc: ["services", 1, "health_check", "class"] };
+    if (path.includes("properties/module"))
+      return { host: SVC, loc: ["services", 1, "health_check", "module"] };
+    if (path.includes("properties/description"))
+      return { host: SVC, loc: ["services", 1, "health_check", "description"] };
+    return { host: SVC, loc: ["services", 0, "contacts"] };
   }
+  if (path.includes("serviceEntry") || path.includes("identifier"))
+    return { host: SVC, loc: ["services", 0] };
   if (path.startsWith("#/properties/version"))
     return { host: SERVICES_MIN, loc: ["version"] };
   return null;

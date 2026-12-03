@@ -12,9 +12,7 @@ import {
   ROUTES_YAML,
   SERVICES_YAML,
   TYPES_YAML,
-  uniqueLookupFields,
   type CustomRouteEntry,
-  type CustomServiceEntry,
   type DatasourceFieldOverlay,
   type DatasourceIndex,
   type DatasourceTable,
@@ -22,12 +20,13 @@ import {
   type M2mDescriptor,
   type NestedRouteDescriptor,
   type ParsedRoutes,
+  type ParsedService,
   type ParsedServices,
   type RouteByField,
   type RouteCandidate,
   type SeedRow,
   type SeedValue,
-  type ServiceCandidate,
+  type ServiceMethod,
   type Type,
   type TypeField,
   type TypeKind,
@@ -233,10 +232,8 @@ const sizeOf = (
 export const DeterministicParser = (reader: IDeterministicReader) => {
   const parser = new Parser(reader);
   return {
-    parse: (
-      settings: Record<string, string>,
-      opts?: { serviceClassName?: (entity: string) => string },
-    ): Promise<IDeterministic> => parser.parse(settings, opts),
+    parse: (settings: Record<string, string>): Promise<IDeterministic> =>
+      parser.parse(settings),
   };
 };
 
@@ -247,12 +244,8 @@ class Parser {
     this.#reader = reader;
   }
 
-  async parse(
-    _settings: Record<string, string>,
-    opts?: { serviceClassName?: (entity: string) => string },
-  ): Promise<IDeterministic> {
+  async parse(_settings: Record<string, string>): Promise<IDeterministic> {
     const reader = this.#reader;
-    const serviceClassName = opts?.serviceClassName ?? ((entity) => entity);
     const [hasTypes, hasDs, hasSeeds, hasServices, hasRoutes] =
       await Promise.all([
         reader.exists(TYPES_YAML),
@@ -285,14 +278,8 @@ class Parser {
         : new Map();
     const services =
       servicesYaml !== undefined
-        ? this.#parseServices({
-            servicesYaml,
-            types: expandedTypes,
-            datasource,
-            routesYaml,
-            serviceClassName,
-          })
-        : { generics: [], customs: [] };
+        ? await this.#parseServices(servicesYaml)
+        : { services: [] };
     const routes =
       routesYaml !== undefined
         ? this.#parseRoutes({
@@ -491,56 +478,89 @@ class Parser {
     return compileTypesFilter(block.str("filter"));
   }
 
-  #parseServices(args: {
-    servicesYaml: string;
-    types: Type[];
-    datasource: DatasourceTable[];
-    routesYaml?: string;
-    serviceClassName: (entity: string) => string;
-  }): ParsedServices {
-    const root = YamlNode.fromYaml(args.servicesYaml);
-    const rawServices = root.child("services").items().flatMap((entry) => {
-      const name = entry.str("name");
-      if (name === undefined) return [];
-      return [{ name, module: entry.str("module") }];
-    });
-    const customEntries = rawServices.filter(
-      (s) =>
-        !(
-          typeof s.module === "string" &&
-          s.module.startsWith("./services/generated/")
-        ),
-    );
-    const explicitCustomNames = new Set(customEntries.map((s) => s.name));
-    const methodsByService = this.#collectRouteServiceMethods(args.routesYaml);
-    const dsByName = new Map(args.datasource.map((d) => [d.name, d]));
+  async #parseServices(servicesYaml: string): Promise<ParsedServices> {
+    const authored = await this.#loadServices(servicesYaml, SERVICES_YAML, []);
+    const byName = new Map(authored.map((s) => [s.name, s]));
+    return {
+      services: authored.map((s) => this.#flattenService(s.name, byName, [])),
+    };
+  }
 
-    const predicate = this.#typesFilter(root);
-    let generics: ServiceCandidate[] = [];
-    if (predicate !== undefined) {
-      const compare = compareByDatasourceTypeOrder(
-        args.types,
-        (name) => args.types.find((t) => t.name === name)?.inherits,
+  async #loadServices(
+    yaml: string,
+    path: string,
+    stack: string[],
+  ): Promise<ParsedService[]> {
+    if (stack.includes(path)) {
+      throw new Error(
+        `circular service include: ${[...stack, path].join(" -> ")}`,
       );
-      generics = args.types
-        .filter((t) => predicate(t))
-        .filter((t) => !explicitCustomNames.has(args.serviceClassName(t.name)))
-        .sort((a, b) => compare(a.name, b.name))
-        .map((t) => ({
-          name: t.name,
-          tags: t.tags,
-          inherits: t.inherits,
-          byFields: uniqueLookupFields(t, dsByName.get(t.name)),
-        }));
     }
+    const root = YamlNode.fromYaml(yaml);
+    const included: ParsedService[] = [];
+    for (const entry of root.child("includes").items()) {
+      const rel = entry.str("services");
+      if (rel === undefined) continue;
+      const childYaml = await this.#reader.read(rel);
+      included.push(
+        ...(await this.#loadServices(childYaml, rel, [...stack, path])),
+      );
+    }
+    const local = this.#authoredServices(root);
+    const names = new Set<string>();
+    const merged: ParsedService[] = [];
+    for (const svc of [...included, ...local]) {
+      if (names.has(svc.name)) {
+        throw new Error(`duplicate service '${svc.name}'`);
+      }
+      names.add(svc.name);
+      merged.push(svc);
+    }
+    return merged;
+  }
 
-    const customs: CustomServiceEntry[] = customEntries.map((entry) => ({
-      name: entry.name,
-      module: entry.module,
-      methods: [...(methodsByService.get(entry.name) ?? [])].sort(),
+  #authoredServices(root: YamlNode): ParsedService[] {
+    return root.child("services").namedItems().map(({ name, node }) => ({
+      name,
+      tags: node.strings("tags"),
+      inherits: node.str("inherits"),
+      types: node.strings("types"),
+      methods: node.child("methods").namedItems().map(
+        ({ name: methodName, node: method }): ServiceMethod => ({
+          name: methodName,
+          input: method.str("input") ?? "",
+          output: method.str("output") ?? "",
+        }),
+      ),
+      class: node.str("class"),
+      module: node.str("module"),
+      description: node.str("description"),
     }));
+  }
 
-    return { generics, customs };
+  #flattenService(
+    name: string,
+    byName: Map<string, ParsedService>,
+    stack: string[],
+  ): ParsedService {
+    if (stack.includes(name)) {
+      throw new Error(
+        `circular service inherit: ${[...stack, name].join(" -> ")}`,
+      );
+    }
+    const svc = byName.get(name);
+    if (svc === undefined) throw new Error(`unknown service '${name}'`);
+    if (svc.inherits === undefined) return svc;
+    const parent = this.#flattenService(svc.inherits, byName, [...stack, name]);
+    const childNames = new Set(svc.methods.map((m) => m.name));
+    return {
+      ...svc,
+      types: svc.types.length > 0 ? svc.types : parent.types,
+      methods: [
+        ...parent.methods.filter((m) => !childNames.has(m.name)),
+        ...svc.methods,
+      ],
+    };
   }
 
   #parseRoutes(args: {
@@ -634,32 +654,6 @@ class Parser {
       if (entry.child(key).record !== undefined) return entry.child(key);
     }
     return undefined;
-  }
-
-  #collectRouteServiceMethods(
-    routesYaml: string | undefined,
-  ): Map<string, Set<string>> {
-    const byService = new Map<string, Set<string>>();
-    if (routesYaml === undefined) return byService;
-    const root = YamlNode.fromYaml(routesYaml);
-    const visit = (node: YamlNode): void => {
-      if (Array.isArray(node.value)) {
-        for (const item of node.items()) visit(item);
-        return;
-      }
-      if (node.record === undefined) return;
-      const service = node.str("service");
-      const fn = node.str("function");
-      if (service !== undefined && fn !== undefined) {
-        const set = byService.get(service) ?? new Set<string>();
-        set.add(fn);
-        byService.set(service, set);
-      }
-      for (const key of Object.keys(node.record)) visit(node.child(key));
-    };
-    visit(root.child("routes"));
-    visit(root.child("combined_routes"));
-    return byService;
   }
 
   #defaultParentBasePath(parentName: string): string {
@@ -791,8 +785,10 @@ class Parser {
   }
 
   #refParent(references: string | [string, string] | undefined): string | null {
-    if (typeof references !== "string") return null;
-    return references.split(".")[0]!;
+    if (references === undefined) return null;
+    const type =
+      typeof references === "string" ? references.split(".")[0] : references[0];
+    return type === undefined || type.length === 0 ? null : type;
   }
 
   #inheritsChain(name: string, typeByName: Map<string, Type>): string[] {

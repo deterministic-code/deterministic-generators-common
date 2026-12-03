@@ -45,7 +45,7 @@ async function resolvedId(path: string): Promise<string> {
   }
 }
 
-type FileInclude = { index: number; file: string };
+type FileInclude = { index: number; file: string; key: string };
 
 function fileIncludes(data: unknown): FileInclude[] {
   const includes = asRecord(data)?.includes;
@@ -53,8 +53,15 @@ function fileIncludes(data: unknown): FileInclude[] {
   const out: FileInclude[] = [];
   for (const [index, entry] of includes.entries()) {
     const rec = asRecord(entry);
-    if (typeof rec?.file !== "string" || rec.file.length === 0) continue;
-    out.push({ index, file: rec.file });
+    if (typeof rec?.file === "string" && rec.file.length > 0) {
+      out.push({ index, file: rec.file, key: "file" });
+    }
+    if (typeof rec?.services === "string" && rec.services.length > 0) {
+      out.push({ index, file: rec.services, key: "services" });
+    }
+    if (typeof rec?.types === "string" && rec.types.length > 0) {
+      out.push({ index, file: rec.types, key: "types" });
+    }
   }
   return out;
 }
@@ -112,7 +119,7 @@ export async function checkIncludeCycles(
 
   const walk = async (path: string, rootIncludeIndex: number): Promise<void> => {
     const id = await resolvedId(path);
-    const instancePath = `/includes/${rootIncludeIndex}/file`;
+    const instancePath = `/includes/${rootIncludeIndex}`;
     if (stack.includes(id)) {
       const cycle = [...stack, id].map((p) => displayPath(p, rootDir));
       errors.push(

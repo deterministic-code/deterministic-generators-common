@@ -3,8 +3,6 @@ import { describe, it } from "vitest";
 import { memoryReader } from "../deterministic-reader.ts";
 import { DeterministicParser } from "../parser/specification-parser.ts";
 
-const serviceClassName = (entity: string) => `${entity}_service`;
-
 describe("DeterministicParser", () => {
   it("returns types, datasource, service, and route objects", async () => {
     const spec = await DeterministicParser(
@@ -36,10 +34,14 @@ types:
             is_unique: true
   - role: {}
 `,
-        "services.yaml": `includes:
-  - types:
-      filter: tag == "datasource_type" || tag == "view_type"
-services: []
+        "services.yaml": `services:
+  - users:
+      tags: [crud_service]
+      types: [user]
+      methods:
+        - get_by_email:
+            input: string
+            output: user[]
 `,
         "routes.yaml": `includes:
   - types:
@@ -47,12 +49,12 @@ services: []
 routes: []
 `,
       }),
-    ).parse({}, { serviceClassName });
+    ).parse({});
     const user = spec.expandedTypes.find((t) => t.name === "user");
     assert.equal(user?.fields.find((f) => f.name === "role_id")?.type, "integer");
     assert.ok(spec.types.some((t) => t.name === "user"));
     assert.ok(spec.datasource.some((t) => t.name === "user"));
-    assert.ok(spec.services.generics.some((g) => g.name === "user"));
+    assert.ok(spec.services.services.some((g) => g.name === "users"));
     assert.equal(spec.routes.customs[0]?.name, "getHealth");
     assert.ok(spec.routes.candidates.some((c) => c.name === "user"));
   });

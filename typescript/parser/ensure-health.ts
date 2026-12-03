@@ -1,17 +1,19 @@
 import { Deterministic, type IDeterministic } from "./deterministic.ts";
-import type {
-  CustomRouteEntry,
-  CustomServiceEntry,
-} from "./specification.ts";
+import type { CustomRouteEntry, ParsedService } from "./specification.ts";
 
 export const HEALTH_SERVICE_NAME = "HealthCheckService";
 export const HEALTH_SERVICE_METHOD = "check";
 export const HEALTH_ROUTE_NAME = "getHealth";
 export const HEALTH_ROUTE_PATH = "/api/health";
 
-const seedService = (): CustomServiceEntry => ({
-  name: HEALTH_SERVICE_NAME,
-  methods: [HEALTH_SERVICE_METHOD],
+const seedService = (): ParsedService => ({
+  name: "health_check",
+  tags: ["custom_service"],
+  types: [],
+  methods: [],
+  class: HEALTH_SERVICE_NAME,
+  module: "./services/custom/health-check-service",
+  description: "Liveness probe",
 });
 
 const seedRoute = (): CustomRouteEntry => ({
@@ -34,15 +36,14 @@ const prepend = <T>(
   return [seed, ...list];
 };
 
-/** Product default: HealthCheckService + GET /api/health first in customs. */
+/** Product default: HealthCheckService + GET /api/health first. */
 export const ensureHealth = (deterministic: IDeterministic): IDeterministic =>
   new Deterministic({
     ...deterministic,
     services: {
-      ...deterministic.services,
-      customs: prepend(
-        deterministic.services.customs,
-        (s) => s.name === HEALTH_SERVICE_NAME,
+      services: prepend(
+        deterministic.services.services,
+        (s) => s.class === HEALTH_SERVICE_NAME,
         seedService(),
       ),
     },

@@ -71,13 +71,19 @@ routes:
   test("rejects duplicate service names", async () => {
     const result = await new ServicesValidator().validate(`version: 1.0.0
 services:
-  - name: PersonService
-    description: a
-  - name: PersonService
-    description: b
+  - person:
+      tags: [custom_service]
+      class: PersonService
+      module: ./person
+      description: a
+  - person:
+      tags: [custom_service]
+      class: PersonService
+      module: ./person
+      description: b
 `);
     expect(result.valid).toBe(false);
-    expect(result.errors[0]?.message).toBe("duplicate service 'PersonService'");
+    expect(result.errors[0]?.message).toBe("duplicate service 'person'");
   });
 
   test("rejects REST paired with a GraphQL schema_type", async () => {
