@@ -4,7 +4,6 @@ import {
   ensureHealth,
   HEALTH_ROUTE_NAME,
   HEALTH_ROUTE_PATH,
-  HEALTH_SERVICE_METHOD,
   HEALTH_SERVICE_NAME,
 } from "../ensure-health.ts";
 import { Deterministic, type IDeterministic } from "../deterministic.ts";
@@ -15,7 +14,7 @@ const empty = (): IDeterministic =>
     expandedTypes: [],
     datasource: [],
     datasourceSeeds: new Map(),
-    services: { generics: [], customs: [] },
+    services: { services: [] },
     routes: {
       candidates: [],
       customs: [],
@@ -26,12 +25,13 @@ const empty = (): IDeterministic =>
   });
 
 describe("ensureHealth", () => {
-  it("seeds HealthCheckService and GET /api/health without a module", () => {
+  it("seeds HealthCheckService and GET /api/health", () => {
     const seeded = ensureHealth(empty());
-    assert.deepEqual(seeded.services.customs, [
-      { name: HEALTH_SERVICE_NAME, methods: [HEALTH_SERVICE_METHOD] },
-    ]);
-    assert.equal(seeded.services.customs[0]?.module, undefined);
+    assert.equal(seeded.services.services[0]?.class, HEALTH_SERVICE_NAME);
+    assert.equal(
+      seeded.services.services[0]?.module,
+      "./services/custom/health-check-service",
+    );
     assert.deepEqual(seeded.routes.customs, [
       {
         name: HEALTH_ROUTE_NAME,
@@ -47,13 +47,24 @@ describe("ensureHealth", () => {
     const authored = new Deterministic({
       ...base,
       services: {
-        generics: [],
-        customs: [
-          { name: "ReportService", methods: ["run"] },
+        services: [
           {
-            name: HEALTH_SERVICE_NAME,
+            name: "report",
+            tags: ["custom_service"],
+            types: [],
+            methods: [],
+            class: "ReportService",
+            module: "./services/custom/report",
+            description: "Report",
+          },
+          {
+            name: "health_check",
+            tags: ["custom_service"],
+            types: [],
+            methods: [],
+            class: HEALTH_SERVICE_NAME,
             module: "./services/custom/mine",
-            methods: ["probe"],
+            description: "Mine",
           },
         ],
       },
@@ -77,11 +88,10 @@ describe("ensureHealth", () => {
     });
     const seeded = ensureHealth(authored);
     assert.deepEqual(
-      seeded.services.customs.map((c) => c.name),
+      seeded.services.services.map((c) => c.class),
       [HEALTH_SERVICE_NAME, "ReportService"],
     );
-    assert.equal(seeded.services.customs[0]?.module, "./services/custom/mine");
-    assert.deepEqual(seeded.services.customs[0]?.methods, ["probe"]);
+    assert.equal(seeded.services.services[0]?.module, "./services/custom/mine");
     assert.equal(seeded.routes.customs[0]?.name, "ready");
     assert.equal(seeded.routes.customs[1]?.name, "getReport");
   });
@@ -89,7 +99,7 @@ describe("ensureHealth", () => {
   it("is idempotent when health is already first", () => {
     const once = ensureHealth(empty());
     const twice = ensureHealth(once);
-    assert.deepEqual(twice.services.customs, once.services.customs);
+    assert.deepEqual(twice.services.services, once.services.services);
     assert.deepEqual(twice.routes.customs, once.routes.customs);
   });
 });

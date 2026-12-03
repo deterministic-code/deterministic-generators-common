@@ -65,15 +65,20 @@ export type DatasourceTable = {
 
 export type ServiceByField = { field: string; type: string; size?: number };
 
-export type ServiceCandidate = {
+export type ServiceMethod = { name: string; input: string; output: string };
+
+export type ParsedService = {
   name: string;
   tags: string[];
   inherits?: string;
-  byFields: ServiceByField[];
+  types: string[];
+  methods: ServiceMethod[];
+  class?: string;
+  module?: string;
+  description?: string;
 };
 
-export type CustomServiceEntry = { name: string; module?: string; methods: string[] };
-export type ParsedServices = { generics: ServiceCandidate[]; customs: CustomServiceEntry[] };
+export type ParsedServices = { services: ParsedService[] };
 export type RouteByField = { byField: string; methods?: string[]; byFieldUnique: boolean };
 
 export type RouteCandidate = {

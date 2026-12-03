@@ -54,7 +54,7 @@ describe("parser coverage", () => {
       "routes.yaml": `routes: []`,
     });
     assert.equal(spec.datasourceSeeds.get("user")?.[0]?.id, 1);
-    assert.deepEqual(spec.services.generics, []);
+    assert.equal(spec.services.services[0]?.class, "HealthCheckService");
     assert.deepEqual(spec.routes.candidates, []);
     assert.equal(spec.types[0]?.fields[0]?.size, "unlimited");
     assert.equal(spec.types[0]?.fields[0]?.hasDefault, true);
@@ -587,14 +587,12 @@ routes:
           nested:
             x: 1
 `,
-      "services.yaml": `includes:
-  - file: other.yaml
-  - types:
-      filter: tag == "datasource_type"
-services:
-  - module: ./orphan
-  - name: OrphanService
-    module: ./services/orphan
+      "services.yaml": `services:
+  - orphan:
+      tags: [custom_service]
+      class: OrphanService
+      module: ./services/orphan
+      description: Orphan
 `,
       "routes.yaml": `includes:
   - types:
@@ -639,7 +637,7 @@ routes:
     const user = spec.routes.candidates.find((c) => c.name === "user");
     assert.ok(user?.byFields.some((f) => f.byField === "id"));
     assert.ok(user?.eagerReadPath);
-    assert.ok(spec.services.customs.some((s) => s.name === "OrphanService"));
+    assert.ok(spec.services.services.some((s) => s.class === "OrphanService"));
     assert.equal(spec.routes.nested.some((n) => n.segmentTail === ""), true);
     const servicesOnly = await parse({
       "types.yaml": `types:
@@ -647,21 +645,21 @@ routes:
       tags: [datasource_type]
       fields: []
 `,
-      "services.yaml": `includes:
-  - types:
-      filter: tag == "datasource_type"
-services:
-  - name: Only
-    module: ./only
+      "services.yaml": `services:
+  - only:
+      tags: [custom_service]
+      class: Only
+      module: ./only
+      description: Only
 `,
     });
     assert.deepEqual(
-      servicesOnly.services.customs.find((s) => s.name === "Only")?.methods,
+      servicesOnly.services.services.find((s) => s.class === "Only")?.methods,
       [],
     );
   });
 
-  it("skips generated service modules and empty mapping", async () => {
+  it("parses a custom_service and drops empty mapping", async () => {
     const spec = await parse({
       "types.yaml": `types:
   - user:
@@ -669,14 +667,12 @@ services:
       mapping: {}
       fields: []
 `,
-      "services.yaml": `includes:
-  - types:
-      filter: tag == "datasource_type"
-services:
-  - name: UserService
-    module: ./services/generated/user
-  - name: CustomService
-    module: ./services/custom
+      "services.yaml": `services:
+  - custom:
+      tags: [custom_service]
+      class: CustomService
+      module: ./services/custom
+      description: Custom
 `,
       "routes.yaml": `routes:
   - custom_get:
@@ -687,7 +683,7 @@ services:
 `,
     });
     assert.equal(spec.types[0]?.mapping, undefined);
-    assert.ok(spec.services.customs.some((s) => s.name === "CustomService"));
-    assert.ok(!spec.services.customs.some((s) => s.name === "UserService"));
+    assert.ok(spec.services.services.some((s) => s.class === "CustomService"));
+    assert.ok(!spec.services.services.some((s) => s.class === "UserService"));
   });
 });

@@ -3,7 +3,6 @@ export { DeterministicParser } from "./parser/specification-parser.ts";
 export { VersionSnapshot } from "./version-snapshot.ts";
 export type {
   CustomRouteEntry,
-  CustomServiceEntry,
   DatasourceFieldOverlay,
   DatasourceIndex,
   DatasourceTable,
@@ -12,13 +11,14 @@ export type {
   M2mDescriptor,
   NestedRouteDescriptor,
   ParsedRoutes,
+  ParsedService,
   ParsedServices,
   RouteByField,
   RouteCandidate,
   SeedRow,
   SeedValue,
   ServiceByField,
-  ServiceCandidate,
+  ServiceMethod,
   Type,
   TypeField,
   TypeKind,
